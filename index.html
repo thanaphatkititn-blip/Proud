@@ -47,13 +47,19 @@ dialog{background:var(--card);color:var(--ink);border:0;border-radius:12px;width
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 :root[data-theme=dark][data-p=rose]{--bg:#2a1823!important;--card:#3a2432!important;--acc:#f0a6c0!important}:root[data-theme=dark][data-p=leaf]{--bg:#14241d!important;--card:#1f342b!important;--acc:#c3d88a!important}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light])[data-p=rose]{--bg:#2a1823!important;--card:#3a2432!important;--acc:#f0a6c0!important}:root:not([data-theme=light])[data-p=leaf]{--bg:#14241d!important;--card:#1f342b!important;--acc:#c3d88a!important}}
+.album{padding:14px 10px;border-radius:12px}
+.album.film{background:#0d0d0d;color:#fff}.album.pastel{background:#f6cdd8;color:#4a2338}
+.album.paper{background:repeating-linear-gradient(#fbf6e9 0 27px,#b9c8dd 27px 28px);color:#1f2a44}.paper .tile{background:#fff;color:#1f2a44}
+.album.tape .tile:before{content:"";position:absolute;top:-9px;left:30%;width:40%;height:20px;background:#d9b95bcc}
+.frame .tile{border:5px double #b8923c}
+a{text-decoration:none}*{-webkit-tap-highlight-color:transparent}
 </style>
 </head>
 <body>
 <div id="load" role="status" aria-label="กำลังโหลด PROUD"></div>
 <dialog id="dlg"></dialog>
 <div class="wrap">
-<nav><a class="brand" href="#home">PROUD</a><a href="#home">คำอวยพร</a><a href="#rooms">ห้องเรียน</a><a href="#team">สภาและครู</a><button id="color">เปลี่ยนสี</button><button id="admin" hidden>โหมดแอดมิน</button><button id="bk" hidden>สำรองข้อมูล</button><label id="rs" hidden>กู้คืน <input type="file" accept=".zip"></label><button id="signin" hidden>เข้าสู่ระบบ</button><button id="out" hidden>ออกจากระบบ</button></nav>
+<nav><a class="brand" href="#home">PROUD</a><a href="#home">คำอวยพร</a><a href="#rooms">ห้องเรียน</a><a href="#team">สภาและครู</a><button id="admin" hidden>โหมดแอดมิน</button><button id="bk" hidden>สำรองข้อมูล</button><label id="rs" hidden>กู้คืน <input type="file" accept=".zip"></label><button id="signin" hidden>เข้าสู่ระบบ</button><button id="out" hidden>ออกจากระบบ</button></nav>
 <main id="main"></main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
@@ -72,7 +78,7 @@ const pageKey=()=>{const h=location.hash.slice(1);return/^room-\d+$/.test(h)?h:h
 const can=k=>mine.includes(0)||mine.some(r=>k==='room-'+r);
 async function save(){
  const k=pageKey(),data=k.startsWith('room-')?{info:db.rooms[k.slice(5)],members:db[k]}:db[k];
- const rows=k.startsWith('room-')?[{key:k,data:{info:db.rooms[k.slice(5)]}},{key:'members-'+k.slice(5),data:db[k]||[]}]:[{key:k,data}];
+ const rows=k.startsWith('room-')?[{key:k,data:{info:db.rooms[k.slice(5)]}},{key:'members-'+k.slice(5),data:db[k]||[]}]:k==='bless'?[{key:k,data},{key:'gallery',data:db.gallery}]:[{key:k,data}];
  const{error}=await sb.from('pages').upsert(rows);
  if(error)alertBar('บันทึกไม่สำเร็จ: '+error.message);
 }
@@ -82,9 +88,11 @@ async function loadData(){
  db={rooms:{}};
  for(const{key,data:v}of data){if(key.startsWith('room-'))db.rooms[key.slice(5)]=v.info;else if(key.startsWith('members-'))db['room-'+key.slice(8)]=v;else db[key]=v}
  db.bless=db.bless||['ผู้อำนวยการ / ครู','ประธานรุ่น','ประธานสภานักเรียน'].map(r=>({note:r,name:'รอใส่ชื่อ',msg:'พื้นที่สำหรับคำอวยพรถึงรุ่น PROUD'}));
+ db.gallery=db.gallery||[];
  db.team=db.team||[['สภานักเรียน',['ประธานสภา','รองประธานสภา']],['คณะกรรมการรุ่น',['ประธานรุ่น','รองประธานรุ่น']],['ครูหัวหน้าระดับและคณะครู',['ครูหัวหน้าระดับ','ครูที่ปรึกษา']]].map(([t,a])=>({t,list:a.map(note=>({name:'รอใส่ชื่อ',note}))}));
 }
 let acts=[],tab='album';
+const opts=(a,cur)=>a.map(([v,t])=>`<option value="${v}" ${cur===v?'selected':''}>${t}</option>`).join('');
 const btn=(t,fn,c='')=>`<button class="${c}" data-a="${acts.push(fn)-1}">${t}</button>`;
 const pic=(p,c='ph')=>p.img?`<img class="${c}" src="${esc(p.img)}" alt="">`:'<div class="ph">P</div>';
 const ig=p=>p.ig?`<a href="https://instagram.com/${encodeURIComponent(p.ig.replace('@',''))}" target="_blank" rel="noopener">IG: ${esc(p.ig)}</a>`:'';
@@ -130,7 +138,7 @@ function render(){
   if(tab==='mem'&&!logged)out+='<p>ข้อมูลสมาชิกดูได้เฉพาะคนในรุ่น</p>'+btn('เข้าสู่ระบบ',()=>login());
   else if(tab==='mem')out+=(admin?btn('เพิ่มสมาชิก',()=>edit(person,mem,mem.length)):'')+(mem.length?`<div class="grid">${mem.map((p,i)=>card(p,mem,i)).join('')}</div>`:'<p>ยังไม่มีสมาชิก</p>');
   else{
-   if(admin)out+=`<div class="tabs">${btn('เพิ่มรูป',()=>edit(photo,r.photos,r.photos.length))}${btn('เปลี่ยนธีม',()=>{const t=['','film','pastel'];r.theme=t[(t.indexOf(r.theme)+1)%3];save();render()})}${btn('เปลี่ยนของตกแต่ง',()=>{const t=['','tape','tilt'];r.deco=t[(t.indexOf(r.deco)+1)%3];save();render()})}</div>`;
+   if(admin)out+=`<div class="tabs">${btn('เพิ่มรูป',()=>edit(photo,r.photos,r.photos.length))}<label>ธีม <select data-s="theme">${opts([['','ขาวเรียบ'],['film','ฟิล์มดำ'],['pastel','ชมพูพาสเทล'],['paper','กระดาษสมุด']],r.theme)}</select></label><label>ตกแต่ง <select data-s="deco">${opts([['','ไม่มี'],['tape','เทปแปะ'],['tilt','เอียงรูป'],['frame','กรอบทอง']],r.deco)}</select></label></div>`;
    out+=r.photos.length?`<div class="album ${r.theme} ${r.deco}">${r.photos.map((p,i)=>`<figure class="tile ${p.size||'S'}" style="margin:0">${p.img?pic(p,''):'<div class="ph">P</div>'}<figcaption>${esc(p.name||'')}</figcaption>${admin?btn('แก้ไข',()=>edit(photo,r.photos,i))+(i?btn('เลื่อนขึ้นก่อน',()=>{[r.photos[i-1],r.photos[i]]=[r.photos[i],r.photos[i-1]];save();render()}):''):''}</figure>`).join('')}</div>`:'<p>อัลบั้มยังว่าง เปิดโหมดแอดมินเพื่อเพิ่มรูป</p>';
   }
   main.innerHTML=out;
@@ -140,11 +148,12 @@ function render(){
   main.innerHTML=`<h2>เลือกห้อง</h2><div class="grid">${Array.from({length:13},(_,i)=>{const r=db.rooms[i+1]||{};return`<a class="tile" href="#room-${i+1}">${r.img?pic(r):`<div class="ph">${i+1}</div>`}ม.6/${i+1}</a>`}).join('')}</div>`;
  }else{
   const B=[['note','ตำแหน่ง'],['name','ชื่อ'],['msg','คำอวยพร'],['img','รูป']];
-  main.innerHTML=`<h1>PROUD</h1><p>ความภาคภูมิใจของพวกเรา ม.6 ทั้ง 13 ห้อง</p><h2>คำอวยพร</h2>${db.bless.map((p,i)=>`<section class="tile bless" style="text-align:left">${pic(p)}<div><p>${esc(p.msg||'')}</p><b>${esc(p.name)}</b><small>${esc(p.note)}</small>${admin?btn('แก้ไข',()=>edit(B,db.bless,i)):''}</div></section>`).join('')}${admin?btn('เพิ่มคำอวยพร',()=>edit(B,db.bless,db.bless.length)):''}<p><a href="#rooms">ไปดูห้องเรียนทั้ง 13 ห้อง</a></p>`;
+  main.innerHTML=`<h1>PROUD</h1><p>ความภาคภูมิใจของพวกเรา ม.6 ทั้ง 13 ห้อง</p><h2>คำอวยพร</h2>${db.bless.map((p,i)=>`<section class="tile bless" style="text-align:left">${pic(p)}<div><p>${esc(p.msg||'')}</p><b>${esc(p.name)}</b><small>${esc(p.note)}</small>${admin?btn('แก้ไข',()=>edit(B,db.bless,i)):''}</div></section>`).join('')}${admin?btn('เพิ่มคำอวยพร',()=>edit(B,db.bless,db.bless.length)):''}<h2>บรรยากาศวันปัจฉิม</h2>${admin?btn('เพิ่มภาพบรรยากาศ',()=>edit(photo,db.gallery,db.gallery.length)):''}${db.gallery.length?`<div class="album">${db.gallery.map((p,i)=>`<figure class="tile ${p.size||'S'}" style="margin:0">${pic(p,'')}<figcaption>${esc(p.name||'')}</figcaption>${admin?btn('แก้ไข',()=>edit(photo,db.gallery,i)):''}</figure>`).join('')}</div>`:'<p>รอภาพความทรงจำวันปัจฉิม</p>'}<p><a href="#rooms">ไปดูห้องเรียนทั้ง 13 ห้อง</a></p>`;
  }
  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}));
  main.querySelectorAll('.tile').forEach(t=>io.observe(t));
 }
+main.onchange=e=>{const k=e.target.dataset.s;if(!k)return;db.rooms[location.hash.slice(6)][k]=e.target.value;save();render()};
 main.onclick=e=>{const b=e.target.closest('[data-a]');if(b)acts[b.dataset.a]()};
 function login(msg=''){
  main.innerHTML=`<h1>PROUD</h1><form id="in"><label>อีเมล<br><input name="email" type="email" required></label><label>รหัสผ่าน<br><input name="password" type="password" required></label><button>เข้าสู่ระบบ</button><p role="alert">${esc(msg)}</p></form>`;
